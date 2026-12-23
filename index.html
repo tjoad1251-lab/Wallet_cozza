@@ -1,0 +1,57 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Viaggio</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icona-180.png"><style>
+:root{color-scheme:light dark;--bg:#eef2f4;--card:#fff;--ink:#14232e;--mute:#5b6b76;--line:#1f5f8b;--hot:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#101a22;--card:#192731;--ink:#e8eef2;--mute:#9db0bd;--line:#6db3e0;--hot:#ff8a75}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 14px calc(80px + env(safe-area-inset-bottom))}
+h1{font-size:26px}h2{font-size:15px;margin:22px 0 6px;color:var(--line)}
+details{background:var(--card);border-left:4px solid var(--line);margin:0 0 8px;padding:10px 12px;border-radius:0 8px 8px 0}
+summary{font-weight:600}small,p{color:var(--mute)}label{display:block;font-size:13px;margin-top:8px}
+input,textarea{width:100%;box-sizing:border-box;font:16px inherit;padding:8px;background:var(--bg);color:var(--ink);border:1px solid var(--mute);border-radius:6px}
+button,.b{display:inline-block;margin:8px 6px 0 0;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--line);font:15px inherit;text-decoration:none}
+.del{border-color:var(--hot);color:var(--hot)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;margin:0;padding:16px}
+svg{width:100%;background:var(--card);border-radius:8px}text{fill:var(--ink)}
+</style></head><body><h1>Giappone e Thailandia</h1><main></main>
+<nav><button onclick="go('t')">Programma</button><button onclick="go('m')">Mappa</button><button onclick="go('d')">Dati</button></nav>
+<script>
+let db,items=[],files=[],view='t';
+const $=document.querySelector('main'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const st=(n,m)=>db.transaction(n,m).objectStore(n);
+async function load(){items=await req(st('items').getAll());files=await req(st('files').getAll());
+ items.sort((a,b)=>(a.d+(a.t||'')).localeCompare(b.d+(b.t||'')));go(view)}
+const day=d=>new Date(d+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long'});
+function card(i){const q=encodeURIComponent(i.place||i.title),f=(k,l)=>`<label>${l}<input value="${esc(i[k])}" onchange="save('${i.id}','${k}',this.value)"></label>`;
+ return `<details data-id="${i.id}"><summary>${esc(i.t)} ${esc(i.title)}</summary><small>${esc(i.note)}</small>
+ ${f('num','Numero prenotazione')}${f('checkin','Numero check-in')}${f('pin','PIN')}
+ ${files.filter(x=>x.item===i.id).map(x=>`<div><a class="b" target="_blank" href="${URL.createObjectURL(x.blob)}">Apri ${esc(x.name)}</a><button class="del" onclick="rm(${x.key})">Elimina</button></div>`).join('')}
+ <label>Aggiungi biglietto (PDF o immagine)<input type="file" accept="application/pdf,image/*" multiple onchange="add('${i.id}',this.files)"></label>
+ <a class="b" href="om://search?query=${q}&cll=${i.lat},${i.lon}&locale=it">Organic Maps</a><a class="b" href="https://maps.apple.com/?q=${q}">Apple Mappe (online)</a></details>`}
+function go(v){view=v;let h='';
+ if(!items.length&&v!=='d')h='<p>Nessuna prenotazione. Apri “Dati” e importa prenotazioni.json.</p>';
+ else if(v==='t'){let p;for(const i of items){if(i.d!==p)h+=`<h2>${day(p=i.d)}</h2>`;h+=card(i)}}
+ else if(v==='m'){
+h=map(items.filter(i=>i.lon>125),'Giappone')+map(items.filter(i=>i.lon<115),'Thailandia')+'<p>Tocca un punto per vedere le prenotazioni. Per le strade usa Organic Maps.</p><div id="sel"></div>'}
+ else h=`<p>I dati restano solo su questo telefono.</p><label>Importa prenotazioni.json<input type="file" accept=".json" onchange="imp(this.files[0])"></label><button onclick="exp()">Salva copia dei dati (senza allegati)</button>`;
+ $.innerHTML=h}
+function map(l,n){if(!l.length)return'';const X=l.map(i=>i.lon),Y=l.map(i=>i.lat),x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y);
+ const s=Math.min(280/(x1-x0||1),300/((y1-y0)*1.2||1)),P=i=>[40+(i.lon-x0)*s,30+(y1-i.lat)*s*1.2];
+ const H=(y1-y0)*s*1.2+60,seen=new Set();
+ return `<h2>${n}</h2><svg viewBox="0 0 390 ${H}"><polyline fill="none" stroke="var(--line)" stroke-dasharray="4" points="${l.map(P).join(' ')}"/>${l.filter(i=>!seen.has(i.city)&&seen.add(i.city)).map(i=>{const[x,y]=P(i);return `<g onclick="pick('${i.city}')"><circle cx="${x}" cy="${y}" r="18" fill="transparent"/><circle cx="${x}" cy="${y}" r="6" fill="var(--hot)"/><text x="${x+9}" y="${y+4}" font-size="12">${esc(i.city)}</text></g>`}).join('')}</svg>`}
+function pick(c){document.querySelector('#sel').innerHTML=`<h2>${esc(c)}</h2>`+items.filter(i=>i.city===c).map(i=>`<small>${day(i.d)}</small>`+card(i)).join('')}
+async function redraw(id){const y=scrollY;await load();const e=document.querySelector(`[data-id="${id}"]`);if(e)e.open=true;scrollTo(0,y)}
+async function save(id,k,v){const i=items.find(x=>x.id===id);i[k]=v;await req(st('items','readwrite').put(i))}
+async function add(id,l){try{for(const f of l)await req(st('files','readwrite').add({item:id,name:f.name,blob:f}));redraw(id)}catch(e){alert('File non salvato: '+e.message)}}
+async function rm(k){if(!confirm('Eliminare il file?'))return;const id=files.find(x=>x.key===k).item;await req(st('files','readwrite').delete(k));redraw(id)}
+async function imp(f){try{const l=JSON.parse(await f.text());if(items.length&&!confirm('Sovrascrivere i dati delle prenotazioni? Gli allegati restano.'))return;
+ for(const i of l)await req(st('items','readwrite').put(i));view='t';load()}catch(e){alert('File non valido')}}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='prenotazioni.json';a.click()}
+const o=indexedDB.open('viaggio',1);
+o.onupgradeneeded=()=>{o.result.createObjectStore('items',{keyPath:'id'});o.result.createObjectStore('files',{keyPath:'key',autoIncrement:true})};
+o.onsuccess=()=>{db=o.result;load();navigator.storage?.persist?.()};
+o.onerror=()=>$.textContent='Archivio non disponibile: esci dalla navigazione privata.';
+navigator.serviceWorker?.register('sw.js');
+</script></body></html>
